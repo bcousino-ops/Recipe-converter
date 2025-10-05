@@ -258,7 +258,15 @@
         "salt": 288, "kosher salt": 130, 
     };
 
-    const apiKey = ""; // API key is handled by the environment
+    // ----------------------------------------------------------------------
+    // IMPORTANT: For use outside of this Canvas environment, you MUST replace
+    // the placeholder below with your actual Gemini API Key.
+    // Get your key here: 
+    // ----------------------------------------------------------------------
+    const apiKey = "YOUR_GEMINI_API_KEY_HERE"; 
+    // const apiKey = ""; // If you run it back in the Canvas environment, set this to ""
+    // ----------------------------------------------------------------------
+
     let recipeTitle = 'Converted Recipe Ingredients'; // Global store for the title
 
     // --- 2. View Management & Utilities ---
@@ -498,6 +506,10 @@
     // --- 4. API Fetch & Processing ---
 
     async function fetchRecipeData(url) {
+        if (apiKey === "YOUR_GEMINI_API_KEY_HERE" || !apiKey) {
+            throw new Error("API Key is missing. Please update the 'apiKey' variable in the script.");
+        }
+
         const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
         
         const systemPrompt = "You are a specialized recipe parser. Your task is to extract the main title and the raw list of ingredients/sections from the provided recipe URL. You must assume you have successfully accessed the content of the recipe at the URL. Output the result strictly as a single JSON object. The 'lines' array must contain every ingredient and every section header. Prefix every section header (e.g., 'For the Crust', 'Icing') with the exact string '[HEADER] ' followed by the header text. Ingredient lines must be raw text strings including amounts, units, and ranges (e.g., '1-2 cups all-purpose flour').";
@@ -507,6 +519,9 @@
         const payload = {
             contents: [{ parts: [{ text: userQuery }] }],
             systemInstruction: { parts: [{ text: systemPrompt }] },
+            // Note: Since we rely on Google Search Grounding for fetching URL content,
+            // we must include the 'tools' property.
+            tools: [{ "google_search": {} }],
             generationConfig: {
                 responseMimeType: "application/json",
                 responseSchema: {
@@ -672,8 +687,8 @@
 
         // Function to remove common leading list markers
         const sanitizeLine = (line) => {
-            // Include non-breaking space (\u00A0) in the optional leading/trailing whitespace check.
-            // Explicitly includes the literal '▢' character and a wider range of related Unicode symbols.
+            // Updated regex to aggressively remove all common list markers (bullets, hyphens, squares, checkboxes) 
+            // along with non-breaking spaces (\u00A0) and standard whitespace (\s).
             const markerRegex = /^[\s\u00A0]*[\-*\u2022\u2610\u2611\u2705\u25a0\u25A1\u25FB\u25FC\u25FD\u25FE▢☐]+[\s\u00A0]*/;
             return line.replace(markerRegex, '').trim();
         };
@@ -741,4 +756,3 @@
 </script>
 </body>
 </html>
-
