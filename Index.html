@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Recipe Unit Converter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc;
+        }
+        .container {
+            max-width: 90%;
+            margin: 0 auto;
+            padding: 1.5rem;
+            min-height: 100vh;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Style for the responsive table */
+        .table-responsive {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .table-responsive table {
+            min-width: 600px; 
+        }
+        .header-row {
+            background-color: #e0f2fe; /* light blue for headers */
+            font-weight: 700;
+            color: #1e40af;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+
+<div class="container">
+    <header class="text-center py-6">
+        <h1 class="text-4xl font-bold text-gray-800 tracking-tight">
+            Recipe Gram Converter ⚖️
+        </h1>
+        <p class="text-gray-500 mt-2 text-lg">
+            Convert US volume units to **grams** via URL scraping or manual paste.
+        </p>
+    </header>
+
+    <!-- Navigation -->
+    <div class="flex justify-center mb-6 gap-4">
+        <button 
+            onclick="showView('converter-input-view')" 
+            id="nav-converter"
+            class="py-2 px-6 rounded-lg text-sm font-medium transition duration-200 border-2 border-transparent bg-blue-600 text-white shadow-lg"
+        >
+            Recipe Converter
+        </button>
+        <button 
+            onclick="showView('rates-view')" 
+            id="nav-rates"
+            class="py-2 px-6 rounded-lg text-sm font-medium transition duration-200 border-2 border-blue-500 text-blue-600 bg-white hover:bg-blue-50"
+        >
+            Conversion Rates Table
+        </button>
+    </div>
+    
+    <!-- CONVERTER INPUT VIEW (Step 1) -->
+    <div id="converter-input-view" class="view">
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl border border-blue-100 mb-8">
+            
+            <!-- Mode Selector -->
+            <div class="flex mb-4 border-b border-gray-200">
+                <button 
+                    onclick="showInputMode('url')" 
+                    id="mode-url" 
+                    class="flex-1 py-3 text-sm font-semibold border-b-2 transition duration-200 text-blue-600 border-blue-600"
+                >
+                    Scrape from URL
+                </button>
+                <button 
+                    onclick="showInputMode('manual')" 
+                    id="mode-manual" 
+                    class="flex-1 py-3 text-sm font-semibold border-b-2 transition duration-200 text-gray-500 border-transparent hover:border-gray-300"
+                >
+                    Paste Ingredients
+                </button>
+            </div>
+
+            <!-- URL Input Mode -->
+            <div id="url-input-mode">
+                <label for="recipe-url" class="block text-lg font-semibold text-gray-700 mb-2">
+                    Paste Recipe URL
+                </label>
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <input 
+                        type="url" 
+                        id="recipe-url" 
+                        placeholder="e.g., https://www.seriouseats.com/..."
+                        class="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 shadow-inner"
+                    >
+                    <button 
+                        onclick="handleConversionRequest('url')" 
+                        id="convert-button-url"
+                        class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 shadow-md flex items-center justify-center disabled:opacity-50"
+                    >
+                        Convert (Scrape)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Manual Input Mode -->
+            <div id="manual-input-mode" class="hidden">
+                <label for="raw-paste-area" class="block text-lg font-semibold text-gray-700 mb-2">
+                    Paste Raw Ingredient List
+                </label>
+                <textarea 
+                    id="raw-paste-area" 
+                    rows="10" 
+                    class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 shadow-inner font-mono text-sm" 
+                    placeholder="E.g., 2 1/4 cups all-purpose flour&#10;1-2 teaspoons salt&#10;1 cup granulated sugar"
+                ></textarea>
+                <button 
+                    onclick="handleConversionRequest('manual')" 
+                    id="convert-button-manual"
+                    class="mt-3 w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 shadow-md"
+                >
+                    Convert (Manual Paste)
+                </button>
+            </div>
+
+            <p id="error-message" class="text-red-500 mt-2 hidden"></p>
+        </div>
+
+        <div id="loading-indicator" class="flex justify-center items-center py-10 hidden">
+            <div class="loader"></div>
+            <span class="ml-4 text-blue-600 font-medium">Extracting ingredients for verification...</span>
+        </div>
+
+        <p id="initial-message" class="bg-gray-50 p-4 border border-gray-200 rounded-lg text-gray-500 text-sm">
+            Choose a method above (URL or Manual Paste) to start the conversion process.
+        </p>
+    </div>
+
+    <!-- VERIFICATION VIEW (Step 2: Human-in-the-Loop Check) -->
+    <div id="verification-view" class="view hidden">
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl border border-yellow-100 mb-8">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4 flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-yellow-500 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                Verify Extracted Ingredients (<span id="verify-recipe-title"></span>)
+            </h2>
+            <p class="text-gray-600 mb-4">
+                Please review the list below for accuracy. This is the **most important step** to fix errors like **"1 cup" instead of "1/2 cup"** or misplaced amounts. Edit the text directly, and keep section headers prefixed with **`[HEADER]`**.
+            </p>
+            <textarea 
+                id="raw-ingredients-editor" 
+                rows="15"
+                class="w-full p-4 border-2 border-gray-300 rounded-lg focus:ring-yellow-500 focus:border-yellow-500 font-mono text-sm shadow-inner resize-y"
+                placeholder="Ingredient list will appear here..."
+            ></textarea>
+            <button 
+                onclick="confirmAndConvert()" 
+                class="mt-4 w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded-lg transition duration-200 shadow-md"
+            >
+                Confirm & Convert to Grams
+            </button>
+        </div>
+    </div>
+
+
+    <!-- CONVERTER RESULTS VIEW (Step 3) -->
+    <div id="converter-results-view" class="view hidden">
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl border border-gray-200">
+            <h2 id="recipe-title" class="text-2xl font-semibold text-gray-800 mb-4">
+                Converted Recipe Ingredients
+            </h2>
+            
+            <div id="table-container" class="table-responsive">
+                <table class="w-full text-sm text-left text-gray-500 rounded-lg overflow-hidden border border-gray-200">
+                    <thead class="text-xs text-gray-700 uppercase bg-gray-100">
+                        <tr>
+                            <th scope="col" class="px-3 py-3 w-1/4">Ingredient & Original Line</th>
+                            <th scope="col" class="px-3 py-3 w-1/6 text-center">Original Vol.</th>
+                            <th scope="col" class="px-3 py-3 w-1/6 text-center">Grams (Weight)</th>
+                            <th scope="col" class="px-3 py-3 w-1/3">Full Converted Line</th>
+                        </tr>
+                    </thead>
+                    <tbody id="result-table-body">
+                        <!-- Results will be inserted here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- RATES VIEW -->
+    <div id="rates-view" class="view hidden">
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl border border-green-100">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">
+                Standard Ingredient Conversion Rates
+            </h2>
+            <p class="text-gray-600 mb-4">
+                These are the ingredient-specific densities (grams per 1 US Cup) used by the converter to ensure precise baking measurements.
+            </p>
+            <div class="table-responsive">
+                <table class="w-full text-sm text-left text-gray-500 rounded-lg overflow-hidden border border-gray-200">
+                    <thead class="text-xs text-gray-700 uppercase bg-gray-100">
+                        <tr>
+                            <th scope="col" class="px-6 py-3">Ingredient Key</th>
+                            <th scope="col" class="px-6 py-3 text-center">Grams per 1 US Cup</th>
+                            <th scope="col" class="px-6 py-3 text-center">Density Category</th>
+                        </tr>
+                    </thead>
+                    <tbody id="conversion-rates-body">
+                        <!-- Conversion rates will be inserted here by JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 1. Ingredient Conversion Data (grams per 1 US Cup) ---
+    const GRAMS_PER_CUP = {
+        // Flours & Dry Powders
+        "flour": 120, "all-purpose flour": 120, "bread flour": 120, "whole wheat flour": 120, 
+        "cake flour": 110, "cocoa powder": 100, "baking soda": 220, "baking powder": 192,
+        "cornstarch": 128,
+
+        // Sugars
+        "sugar": 200, "granulated sugar": 200, "brown sugar": 220, "powdered sugar": 120, 
+        "caster sugar": 200,
+
+        // Fats
+        "butter": 227, "shortening": 205, "oil": 218, 
+
+        // Liquids (Water density is 237g/cup)
+        "water": 237, "milk": 240, "buttermilk": 245, "cream": 240, "honey": 340, 
+        "maple syrup": 315,
+        
+        // Nuts and Oats 
+        "oats": 85, "almonds": 142, "walnuts": 100, 
+
+        // Salt and general
+        "salt": 288, "kosher salt": 130, 
+    };
+
+    const apiKey = ""; // API key is handled by the environment
+    let recipeTitle = 'Converted Recipe Ingredients'; // Global store for the title
+
+    // --- 2. View Management & Utilities ---
+
+    /** Toggles visibility between the application views. */
+    function showView(viewId) {
+        document.querySelectorAll('.view').forEach(view => {
+            view.classList.add('hidden');
+        });
+        document.getElementById(viewId).classList.remove('hidden');
+
+        // Update active/inactive button styles for main navigation
+        const converterBtn = document.getElementById('nav-converter');
+        const ratesBtn = document.getElementById('nav-rates');
+
+        if (viewId === 'rates-view') {
+            ratesBtn.className = 'py-2 px-6 rounded-lg text-sm font-medium transition duration-200 border-2 border-transparent bg-blue-600 text-white shadow-lg';
+            converterBtn.className = 'py-2 px-6 rounded-lg text-sm font-medium transition duration-200 border-2 border-blue-500 text-blue-600 bg-white hover:bg-blue-50';
+        } else {
+            converterBtn.className = 'py-2 px-6 rounded-lg text-sm font-medium transition duration-200 border-2 border-transparent bg-blue-600 text-white shadow-lg';
+            ratesBtn.className = 'py-2 px-6 rounded-lg text-sm font-medium transition duration-200 border-2 border-blue-500 text-blue-600 bg-white hover:bg-blue-50';
+        }
+    }
+    
+    /** Toggles visibility between URL and Manual input modes. */
+    function showInputMode(mode) {
+        const urlMode = document.getElementById('url-input-mode');
+        const manualMode = document.getElementById('manual-input-mode');
+        const btnUrl = document.getElementById('mode-url');
+        const btnManual = document.getElementById('mode-manual');
+
+        // Reset tab styles
+        [btnUrl, btnManual].forEach(btn => {
+            btn.classList.remove('border-blue-600', 'text-blue-600');
+            btn.classList.add('border-transparent', 'text-gray-500');
+        });
+
+        if (mode === 'url') {
+            urlMode.classList.remove('hidden');
+            manualMode.classList.add('hidden');
+            btnUrl.classList.remove('border-transparent', 'text-gray-500');
+            btnUrl.classList.add('border-blue-600', 'text-blue-600');
+        } else { // 'manual'
+            urlMode.classList.add('hidden');
+            manualMode.classList.remove('hidden');
+            btnManual.classList.remove('border-transparent', 'text-gray-500');
+            btnManual.classList.add('border-blue-600', 'text-blue-600');
+        }
+        
+        // Hide initial message and error when switching modes
+        document.getElementById('initial-message').classList.add('hidden');
+        document.getElementById('error-message').classList.add('hidden');
+    }
+
+    // Rates Table Logic
+    function getCategory(key) {
+        if (key.includes("flour") || key.includes("powder") || key.includes("starch")) return "Flours & Powders";
+        if (key.includes("sugar")) return "Sugars";
+        if (key.includes("butter") || key.includes("oil") || key.includes("shortening")) return "Fats";
+        if (key.includes("milk") || key.includes("cream") || key.includes("honey") || key.includes("syrup") || key.includes("water")) return "Liquids";
+        if (key.includes("nut") || key.includes("oat") || key.includes("almond") || key.includes("walnut")) return "Nuts & Grains";
+        if (key.includes("salt")) return "Salt & Misc.";
+        return "General";
+    }
+
+    function renderConversionTable() {
+        const tbody = document.getElementById('conversion-rates-body');
+        tbody.innerHTML = '';
+        
+        const categorizedKeys = {};
+        Object.keys(GRAMS_PER_CUP).forEach(key => {
+            const category = getCategory(key);
+            if (!categorizedKeys[category]) {
+                categorizedKeys[category] = [];
+            }
+            categorizedKeys[category].push(key);
+        });
+
+        const sortedCategories = Object.keys(categorizedKeys).sort();
+
+        sortedCategories.forEach(category => {
+            const categoryRow = tbody.insertRow();
+            categoryRow.className = 'bg-gray-200 text-gray-800 font-semibold';
+            categoryRow.innerHTML = `<td colspan="3" class="px-6 py-2">${category}</td>`;
+
+            categorizedKeys[category].sort().forEach((key, index) => {
+                const row = tbody.insertRow();
+                row.className = index % 2 === 0 ? 'bg-white border-b' : 'bg-gray-50 border-b';
+                row.innerHTML = `
+                    <td class="px-6 py-3 font-medium text-gray-900">${key.charAt(0).toUpperCase() + key.slice(1)}</td>
+                    <td class="px-6 py-3 text-center text-blue-600 font-semibold">${GRAMS_PER_CUP[key]} g</td>
+                    <td class="px-6 py-3 text-center">${category}</td>
+                `;
+            });
+        });
+    }
+
+    // --- 3. Core Conversion Logic (Ingredient Density) ---
+
+    function parseFraction(str) {
+        str = str.trim();
+        if (!str) return 0;
+        if (str.includes(' ') && str.includes('/')) {
+            const parts = str.split(' ');
+            const whole = parseFloat(parts[0]);
+            const fraction = parts[1];
+            const [num, den] = fraction.split('/');
+            if (parseFloat(den) === 0) return 0;
+            return whole + (parseFloat(num) / parseFloat(den));
+        }
+        if (str.includes('/')) {
+            const [num, den] = str.split('/');
+            if (parseFloat(den) === 0) return 0;
+            return parseFloat(num) / parseFloat(den);
+        }
+        return parseFloat(str);
+    }
+
+    function findIngredientKey(line) {
+        line = line.toLowerCase();
+        const specificKeys = ["all-purpose flour", "bread flour", "whole wheat flour", "brown sugar", "powdered sugar", "kosher salt"];
+        for (const key of specificKeys) {
+            if (line.includes(key)) return key;
+        }
+        for (const key in GRAMS_PER_CUP) {
+            if (line.includes(key) && key.length > 3) return key;
+        }
+        if (line.includes("flour")) return "flour"; 
+        if (line.includes("sugar")) return "sugar";
+        if (line.includes("butter")) return "butter";
+        return "water"; // Default to water density if ingredient is unrecognized
+    }
+
+    /**
+     * Converts a single ingredient line, supporting single amounts and ranges (e.g., 1-2 cups).
+     */
+    function convertLine(line) {
+        // Regex to capture the quantity string (which may contain a range like X-Y) and the unit.
+        const measurementRegex = /([\d\s\/\.\-]+)\s*(cups?|c|fl\s*oz|tablespoons?|tbsp|teaspoons?|tsp|oz|ounces?|pound|lb)/i;
+        
+        const match = line.match(measurementRegex);
+        
+        if (!match) {
+            return {
+                originalMeasurement: 'N/A',
+                convertedGrams: '',
+                convertedLine: line, 
+                status: 'no-conversion'
+            };
+        }
+
+        const fullMatch = match[0]; // e.g., "1 1/2 - 2 cups"
+        const amountRangeStr = match[1].trim(); // e.g., "1 1/2 - 2"
+        const unit = match[2].toLowerCase().replace(/\s/g, ''); 
+        
+        let amountStrings = []; 
+        
+        // 1. Check for range
+        if (amountRangeStr.includes('-')) {
+            const rangeParts = amountRangeStr.split('-').map(s => s.trim().replace(/[^0-9\/\s\.]/g, ''));
+            if (rangeParts[0] && rangeParts[1]) {
+                amountStrings.push(rangeParts[0]);
+                amountStrings.push(rangeParts[1]);
+            } else {
+                 amountStrings.push(amountRangeStr.replace('-', ''));
+            }
+        } else {
+            amountStrings.push(amountRangeStr);
+        }
+
+        // 2. Process each amount (1 or 2 amounts)
+        const convertedGramsArray = amountStrings.map(amountStr => {
+            const amount = parseFraction(amountStr);
+            if (amount === 0) return 0;
+            
+            let grams = 0;
+            let cupsEquivalent = 0;
+            const ingredientKey = findIngredientKey(line);
+            const gramsPerCup = GRAMS_PER_CUP[ingredientKey];
+
+            // Conversion logic based on unit
+            switch (unit) {
+                case 'cups': case 'cup': case 'c': cupsEquivalent = amount; break;
+                case 'tablespoons': case 'tbsp': cupsEquivalent = amount / 16; break;
+                case 'teaspoons': case 'tsp': cupsEquivalent = amount / 48; break;
+                case 'floz': case 'flounces': cupsEquivalent = amount / 8; break;
+                case 'oz': case 'ounces': 
+                case 'pound': case 'lb':
+                    const totalOunces = (unit === 'pound' || unit === 'lb') ? amount * 16 : amount;
+                    grams = Math.round(totalOunces * 28.35); 
+                    break;
+                default: 
+                    return 0;
+            }
+
+            if (grams === 0 && cupsEquivalent > 0) {
+                grams = Math.round(cupsEquivalent * gramsPerCup);
+            }
+            return grams;
+        }).filter(g => g > 0);
+
+        // 3. Format Output
+        if (convertedGramsArray.length === 0) {
+            return {
+                originalMeasurement: fullMatch.trim(),
+                convertedGrams: '0 g',
+                convertedLine: line,
+                status: 'zero-amount'
+            };
+        }
+
+        let convertedGramsOutput = '';
+        let convertedAmountText = '';
+
+        if (convertedGramsArray.length === 1) {
+            convertedGramsOutput = `${convertedGramsArray[0]} g`;
+            convertedAmountText = `${convertedGramsArray[0]} g`;
+        } else {
+            // Range detected and successfully converted
+            convertedGramsOutput = `${convertedGramsArray[0]} g - ${convertedGramsArray[1]} g`;
+            convertedAmountText = `${convertedGramsArray[0]} g - ${convertedGramsArray[1]} g`;
+        }
+
+        // Reconstruct the converted line
+        const index = line.indexOf(fullMatch);
+        let convertedLine = line.substring(0, index) + convertedAmountText + ' ' + line.substring(index + fullMatch.length).trim();
+        convertedLine = convertedLine.charAt(0).toUpperCase() + convertedLine.slice(1);
+
+        return {
+            originalMeasurement: fullMatch.trim(),
+            convertedGrams: convertedGramsOutput,
+            convertedLine: convertedLine.replace(/\s+/g, ' '), 
+            status: 'converted'
+        };
+    }
+
+    // --- 4. API Fetch & Processing ---
+
+    async function fetchRecipeData(url) {
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+        
+        const systemPrompt = "You are a specialized recipe parser. Your task is to extract the main title and the raw list of ingredients/sections from the provided recipe URL. You must assume you have successfully accessed the content of the recipe at the URL. Output the result strictly as a single JSON object. The 'lines' array must contain every ingredient and every section header. Prefix every section header (e.g., 'For the Crust', 'Icing') with the exact string '[HEADER] ' followed by the header text. Ingredient lines must be raw text strings including amounts, units, and ranges (e.g., '1-2 cups all-purpose flour').";
+        
+        const userQuery = `Process this recipe URL and extract the requested structured data: ${url}`;
+
+        const payload = {
+            contents: [{ parts: [{ text: userQuery }] }],
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                    type: "OBJECT",
+                    properties: {
+                        "title": { "type": "STRING", "description": "The title of the recipe." },
+                        "lines": {
+                            "type": "ARRAY",
+                            "items": { "type": "STRING", "description": "A single raw ingredient line or a header prefixed by [HEADER]." }
+                        }
+                    },
+                    required: ["title", "lines"]
+                }
+            }
+        };
+
+        const maxRetries = 3;
+        let attempt = 0;
+        let lastError;
+
+        while (attempt < maxRetries) {
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API request failed with status ${response.status}: ${await response.text()}`);
+                }
+
+                const result = await response.json();
+                const jsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (!jsonText) {
+                    throw new Error("API response was empty or incorrectly structured.");
+                }
+                
+                return JSON.parse(jsonText);
+
+            } catch (error) {
+                lastError = error;
+                attempt++;
+                if (attempt < maxRetries) {
+                    const delay = Math.pow(2, attempt) * 1000;
+                    console.log(`Retrying API call in ${delay / 1000}s...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+        throw lastError;
+    }
+
+    /** Renders the final conversion results table. */
+    function renderTable(data) {
+        const tbody = document.getElementById('result-table-body');
+        tbody.innerHTML = ''; 
+        document.getElementById('recipe-title').textContent = recipeTitle;
+
+        data.forEach(item => {
+            // Check if this item is a section header
+            if (item.isHeader) {
+                const headerRow = tbody.insertRow();
+                headerRow.className = 'header-row';
+                headerRow.innerHTML = `<td colspan="4" class="px-3 py-2 text-lg rounded-t-lg">${item.text}</td>`;
+                return;
+            }
+            
+            // Handle ingredient lines
+            const row = document.createElement('tr');
+            const rowClasses = item.status === 'converted' ? 'bg-white border-b hover:bg-gray-50' : 'bg-yellow-50 border-b text-gray-500 italic';
+            row.className = rowClasses;
+
+            // Note: item.text now contains the sanitized line
+            row.innerHTML += `<td class="px-3 py-3 font-medium text-gray-900 break-words">${item.text}</td>`;
+            row.innerHTML += `<td class="px-3 py-3 text-center">${item.originalMeasurement}</td>`;
+            
+            const gramsText = item.convertedGrams || 'N/A';
+            const gramsClass = item.status === 'converted' ? 'font-bold text-blue-600 bg-blue-50 rounded-md py-1 inline-block px-3' : 'text-gray-400';
+            row.innerHTML += `<td class="px-3 py-3 text-center"><span class="${gramsClass}">${gramsText}</span></td>`;
+            
+            const convertedLineDisplay = item.status === 'converted' ? item.convertedLine : 'No Volume Found';
+            row.innerHTML += `<td class="px-3 py-3">${convertedLineDisplay}</td>`;
+
+            tbody.appendChild(row);
+        });
+    }
+
+    /** Handles conversion request from either URL or Manual input. */
+    async function handleConversionRequest(source) {
+        showView('converter-input-view'); 
+
+        const urlInput = document.getElementById('recipe-url');
+        const rawPasteArea = document.getElementById('raw-paste-area');
+        const initialMessage = document.getElementById('initial-message');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const convertButtonUrl = document.getElementById('convert-button-url');
+        const errorMessage = document.getElementById('error-message');
+
+        errorMessage.classList.add('hidden');
+        initialMessage.classList.add('hidden');
+
+        if (source === 'url') {
+            const url = urlInput.value.trim();
+
+            if (!url || !url.startsWith('http')) {
+                errorMessage.textContent = 'Please enter a valid recipe URL starting with http/https.';
+                errorMessage.classList.remove('hidden');
+                initialMessage.classList.remove('hidden');
+                return;
+            }
+
+            loadingIndicator.classList.remove('hidden');
+            convertButtonUrl.disabled = true;
+
+            try {
+                const recipeData = await fetchRecipeData(url);
+                
+                if (!recipeData.lines || !Array.isArray(recipeData.lines)) {
+                    throw new Error("Extraction failed: Ingredient list is missing or invalid.");
+                }
+
+                recipeTitle = recipeData.title || 'Converted Recipe Ingredients';
+                document.getElementById('verify-recipe-title').textContent = recipeTitle;
+                const rawText = recipeData.lines.join('\n');
+
+                document.getElementById('raw-ingredients-editor').value = rawText;
+                showView('verification-view');
+            } catch (error) {
+                console.error('Extraction Error:', error);
+                errorMessage.textContent = `URL conversion failed. Error: ${error.message}`;
+                errorMessage.classList.remove('hidden');
+                initialMessage.classList.remove('hidden');
+
+            } finally {
+                loadingIndicator.classList.add('hidden');
+                convertButtonUrl.disabled = false;
+            }
+
+        } else if (source === 'manual') {
+            const rawText = rawPasteArea.value.trim();
+            
+            if (rawText.length < 10) {
+                errorMessage.textContent = 'Please paste a substantial ingredient list.';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+            
+            recipeTitle = 'Manually Entered Ingredients';
+            document.getElementById('verify-recipe-title').textContent = recipeTitle;
+            
+            // Manual input jumps straight to verification
+            document.getElementById('raw-ingredients-editor').value = rawText;
+            showView('verification-view');
+        }
+    }
+
+    /** Step 2: Reads the verified text, runs conversion, and displays the final results. */
+    function confirmAndConvert() {
+        const rawText = document.getElementById('raw-ingredients-editor').value;
+        const lines = rawText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+
+        // Function to remove common leading list markers
+        const sanitizeLine = (line) => {
+            // Include non-breaking space (\u00A0) in the optional leading/trailing whitespace check.
+            // Explicitly includes the literal '▢' character and a wider range of related Unicode symbols.
+            const markerRegex = /^[\s\u00A0]*[\-*\u2022\u2610\u2611\u2705\u25a0\u25A1\u25FB\u25FC\u25FD\u25FE▢☐]+[\s\u00A0]*/;
+            return line.replace(markerRegex, '').trim();
+        };
+
+        const processedLines = lines.map(line => {
+            if (line.toUpperCase().startsWith('[HEADER]')) {
+                // Header lines only get the [HEADER] prefix removed
+                return {
+                    text: line.substring(line.toUpperCase().indexOf('[HEADER]') + 8).trim(), 
+                    isHeader: true
+                };
+            } else {
+                // Sanitize the line to remove bullets/checkboxes for clean display and conversion
+                const cleanedLine = sanitizeLine(line);
+
+                // If cleaning removed everything (e.g., the line was just a bullet), skip conversion.
+                if (cleanedLine.length === 0) {
+                     return {
+                        originalMeasurement: 'N/A',
+                        convertedGrams: '',
+                        convertedLine: '', 
+                        status: 'no-conversion',
+                        text: '' // This line will be filtered out by the table rendering logic
+                    };
+                }
+
+                // Run conversion on the cleaned line
+                const conversionData = convertLine(cleanedLine); 
+                
+                return {
+                    ...conversionData,
+                    text: cleanedLine, // Display the cleaned line in the "Original Line" column
+                    isHeader: false
+                };
+            }
+        }).filter(item => item.text.length > 0); // Filter out lines that became empty after sanitization
+
+        renderTable(processedLines);
+        showView('converter-results-view');
+    }
+
+    // --- 5. Initial Setup ---
+    document.addEventListener('DOMContentLoaded', () => {
+        renderConversionTable(); 
+        // Set the initial view to the input stage and default to URL mode
+        showView('converter-input-view');
+        showInputMode('url');
+        
+        // Add Enter key listener for URL input
+        document.getElementById('recipe-url').addEventListener('keydown', function(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                handleConversionRequest('url');
+            }
+        });
+        // Add Ctrl/Cmd+Enter key listener for Manual input
+        document.getElementById('raw-paste-area').addEventListener('keydown', function(event) {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                handleConversionRequest('manual');
+            }
+        });
+    });
+
+</script>
+</body>
+</html>
+
